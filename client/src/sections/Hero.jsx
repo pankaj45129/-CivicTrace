@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/Button'
 import { Container } from '../components/ui/Container'
 import { StatusBadge } from '../components/ui/StatusBadge'
@@ -214,6 +215,8 @@ function MapPreview() {
 }
 
 export function Hero({ onAction }) {
+  const navigate = useNavigate()
+
   return (
     <section
       id="home"
@@ -254,7 +257,7 @@ export function Hero({ onAction }) {
               <Button
                 variant="primary"
                 size="lg"
-                onClick={() => onAction?.('report')}
+                onClick={() => navigate('/report')}
               >
                 Report an Issue
                 <svg

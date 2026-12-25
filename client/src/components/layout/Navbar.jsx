@@ -101,6 +101,10 @@ export function Navbar({ onAction, user }) {
       navigate('/login')
       return
     }
+    if (action === 'report') {
+      navigate('/report')
+      return
+    }
     if (onAction) {
       onAction(action)
     }

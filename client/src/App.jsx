@@ -6,14 +6,10 @@ import { Container } from './components/ui/Container'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { RegisterPage } from './pages/RegisterPage'
+import { ReportIssuePage } from './pages/ReportIssuePage'
 import { Hero } from './sections/Hero'
 
 const DEMO_MESSAGES = {
-  report: {
-    title: 'Report an Issue (Frontend Demo)',
-    description:
-      'The interactive reporting form with photo upload and map pin selection will be built in Stage 2. No data is sent to a server yet.',
-  },
   'explore-issues': {
     title: 'Explore Issues (Coming Next)',
     description:
@@ -143,6 +139,7 @@ function App() {
         />
         <Route path="/login" element={<LoginPage onLoginSuccess={handleLoginSuccess} />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/report" element={<ReportIssuePage user={currentUser} />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </>

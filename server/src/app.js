@@ -2,6 +2,7 @@ import cors from 'cors'
 import express from 'express'
 import mongoose from 'mongoose'
 import authRoutes from './routes/authRoutes.js'
+import issueRoutes from './routes/issueRoutes.js'
 
 const app = express()
 
@@ -39,6 +40,9 @@ app.get('/api/health', (req, res) => {
 
 // Auth routes
 app.use('/api/auth', authRoutes)
+
+// Civic issue routes
+app.use('/api/issues', issueRoutes)
 
 // Unknown API route fallback
 app.use('/api', (req, res) => {
