@@ -22,6 +22,7 @@ app.use(
       callback(null, false)
     },
     methods: ['GET', 'POST', 'OPTIONS'],
+    credentials: true,
   }),
 )
 

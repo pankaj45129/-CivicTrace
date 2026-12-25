@@ -67,18 +67,26 @@ function ScrollToTop() {
   return null
 }
 
-function HomePage() {
+function HomePage({ user, loginNotice, onDismissLoginNotice }) {
   const [activeNoticeKey, setActiveNoticeKey] = useState(null)
 
   function handleAction(actionKey) {
     if (DEMO_MESSAGES[actionKey]) {
+      onDismissLoginNotice?.()
       setActiveNoticeKey(actionKey)
     }
   }
 
+  function handleDismissNotice() {
+    setActiveNoticeKey(null)
+    onDismissLoginNotice?.()
+  }
+
+  const activeNotice = loginNotice || (activeNoticeKey ? DEMO_MESSAGES[activeNoticeKey] : null)
+
   return (
     <div className="min-h-svh bg-canvas text-ink">
-      <Navbar onAction={handleAction} />
+      <Navbar onAction={handleAction} user={user} />
 
       <main>
         <Hero onAction={handleAction} />
@@ -100,21 +108,40 @@ function HomePage() {
         </section>
       </main>
 
-      <DemoNoticeBanner
-        notice={activeNoticeKey ? DEMO_MESSAGES[activeNoticeKey] : null}
-        onDismiss={() => setActiveNoticeKey(null)}
-      />
+      <DemoNoticeBanner notice={activeNotice} onDismiss={handleDismissNotice} />
     </div>
   )
 }
 
 function App() {
+  const [currentUser, setCurrentUser] = useState(null)
+  const [loginNotice, setLoginNotice] = useState(null)
+
+  function handleLoginSuccess(user) {
+    setCurrentUser(user)
+    setLoginNotice({
+      title: 'Signed in',
+      description: user?.name
+        ? `Welcome back, ${user.name}! You are signed in as ${user.role}.`
+        : 'You are now signed in to CivicTrace.',
+    })
+  }
+
   return (
     <>
       <ScrollToTop />
       <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="/"
+          element={
+            <HomePage
+              user={currentUser}
+              loginNotice={loginNotice}
+              onDismissLoginNotice={() => setLoginNotice(null)}
+            />
+          }
+        />
+        <Route path="/login" element={<LoginPage onLoginSuccess={handleLoginSuccess} />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

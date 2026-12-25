@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import './LoginPage.css'
 
 // Basic regex to check email format such as name@example.com
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
-export function LoginPage() {
+export function LoginPage({ onLoginSuccess }) {
+  const navigate = useNavigate()
+
   // Input values stored in React state
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -16,8 +18,9 @@ export function LoginPage() {
   const [emailError, setEmailError] = useState('')
   const [passwordError, setPasswordError] = useState('')
 
-  // Simple frontend-only submission feedback
+  // Submission state and backend feedback banner
   const [isLoading, setIsLoading] = useState(false)
+  const [noticeType, setNoticeType] = useState('success')
   const [noticeTitle, setNoticeTitle] = useState('')
   const [noticeMessage, setNoticeMessage] = useState('')
 
@@ -48,13 +51,14 @@ export function LoginPage() {
 
   function handleForgotPassword(event) {
     event.preventDefault()
+    setNoticeType('success')
     setNoticeTitle('Forgot password')
     setNoticeMessage(
-      'Password reset is a placeholder for now. It will be connected once backend authentication is built.',
+      'Password reset is a placeholder for now. It will be connected in a future task.',
     )
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     // Stop the browser from reloading the page
     event.preventDefault()
 
@@ -71,11 +75,9 @@ export function LoginPage() {
       nextEmailError = 'Please enter a valid email address.'
     }
 
-    // Validate password
+    // Validate password presence
     if (!password || !password.trim()) {
       nextPasswordError = 'Please enter your password.'
-    } else if (password.length < 6) {
-      nextPasswordError = 'Password must be at least 6 characters.'
     }
 
     setEmailError(nextEmailError)
@@ -92,19 +94,76 @@ export function LoginPage() {
       return
     }
 
-    // Frontend-only response (NO backend API call, NO real authentication)
+    // Submit login credentials to the CivicTrace backend API
     setIsLoading(true)
     clearNotice()
 
-    setTimeout(() => {
-      setIsLoading(false)
-      setNoticeTitle('Form validated successfully')
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: cleanEmail.toLowerCase(),
+          password,
+          rememberMe,
+        }),
+      })
+
+      let data = null
+      try {
+        data = await response.json()
+      } catch {
+        data = null
+      }
+
+      if (!response.ok) {
+        if (data?.errors) {
+          setEmailError(data.errors.email || '')
+          setPasswordError(data.errors.password || '')
+        }
+
+        const isBackendUnavailable =
+          response.status === 502 ||
+          response.status === 503 ||
+          response.status === 504
+
+        setNoticeType('error')
+        setNoticeTitle(isBackendUnavailable ? 'Server unavailable' : 'Login failed')
+        setNoticeMessage(
+          data?.message ||
+            (isBackendUnavailable
+              ? 'Could not reach the CivicTrace backend server (make sure `npm run dev` is running inside `server/`).'
+              : `Unable to sign in (HTTP ${response.status}). Please try again.`),
+        )
+        return
+      }
+
+      if (onLoginSuccess && data?.user) {
+        onLoginSuccess(data.user)
+      }
+
+      setNoticeType('success')
+      setNoticeTitle('Login successful')
       setNoticeMessage(
-        rememberMe
-          ? 'All inputs are valid ("Remember me" is checked). Backend login is not connected yet, so no data was sent.'
-          : 'All inputs are valid. Backend login is not connected yet, so no data was sent.',
+        data?.user?.name
+          ? `Welcome back, ${data.user.name}!`
+          : data?.message || 'Signed in successfully.',
       )
-    }, 600)
+
+      setPassword('')
+      navigate('/', { replace: true })
+    } catch {
+      setNoticeType('error')
+      setNoticeTitle('Connection error')
+      setNoticeMessage(
+        'Could not reach the CivicTrace server. Please make sure the backend is running and try again.',
+      )
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   return (
@@ -165,9 +224,13 @@ export function LoginPage() {
 
           {/* Login Form (noValidate shows our custom errors instead of browser popups) */}
           <form className="login-form" onSubmit={handleSubmit} noValidate>
-            {/* Notice Banner (placeholder links & frontend validation success) */}
+            {/* Notice Banner (backend success / error / placeholder feedback) */}
             {noticeTitle && (
-              <div className="login-notice" role="status" aria-live="polite">
+              <div
+                className={`login-notice ${noticeType === 'error' ? 'is-error' : ''}`}
+                role={noticeType === 'error' ? 'alert' : 'status'}
+                aria-live="polite"
+              >
                 <div>
                   <p className="login-notice-title">{noticeTitle}</p>
                   <p className="login-notice-message">{noticeMessage}</p>
@@ -362,9 +425,9 @@ export function LoginPage() {
           </div>
         </section>
 
-        {/* Honest frontend-only preview note */}
+        {/* Authentication note */}
         <p className="login-disclaimer">
-          Frontend UI preview &mdash; no credentials are transmitted or stored.
+          Protected with bcrypt hashing and HTTP-only session cookies.
         </p>
       </div>
     </main>

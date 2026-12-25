@@ -67,7 +67,7 @@ function MenuIcon({ isOpen }) {
   )
 }
 
-export function Navbar({ onAction }) {
+export function Navbar({ onAction, user }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const navigate = useNavigate()
 
@@ -143,9 +143,18 @@ export function Navbar({ onAction }) {
           </nav>
 
           <div className="hidden items-center gap-2.5 md:flex">
-            <Button variant="ghost" size="sm" onClick={() => handleButtonAction('login')}>
-              Login
-            </Button>
+            {user ? (
+              <span
+                className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-sm font-semibold text-brand-800"
+                title={user.email}
+              >
+                {user.name}
+              </span>
+            ) : (
+              <Button variant="ghost" size="sm" onClick={() => handleButtonAction('login')}>
+                Login
+              </Button>
+            )}
             <Button variant="primary" size="sm" onClick={() => handleButtonAction('report')}>
               Report an Issue
             </Button>
@@ -202,14 +211,20 @@ export function Navbar({ onAction }) {
             </nav>
 
             <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
-              <Button
-                variant="secondary"
-                size="md"
-                className="w-full"
-                onClick={() => handleButtonAction('login')}
-              >
-                Login
-              </Button>
+              {user ? (
+                <span className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2.5 text-center text-sm font-semibold text-brand-800">
+                  Signed in as {user.name}
+                </span>
+              ) : (
+                <Button
+                  variant="secondary"
+                  size="md"
+                  className="w-full"
+                  onClick={() => handleButtonAction('login')}
+                >
+                  Login
+                </Button>
+              )}
               <Button
                 variant="primary"
                 size="md"
