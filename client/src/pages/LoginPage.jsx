@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import './LoginPage.css'
 
 // Basic regex to check email format such as name@example.com
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
-export function LoginPage({ onBack }) {
+export function LoginPage() {
   // Input values stored in React state
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -50,14 +51,6 @@ export function LoginPage({ onBack }) {
     setNoticeTitle('Forgot password')
     setNoticeMessage(
       'Password reset is a placeholder for now. It will be connected once backend authentication is built.',
-    )
-  }
-
-  function handleCreateAccount(event) {
-    event.preventDefault()
-    setNoticeTitle('Create account')
-    setNoticeMessage(
-      'Account registration is a placeholder for now and will be built in a separate task.',
     )
   }
 
@@ -118,25 +111,23 @@ export function LoginPage({ onBack }) {
     <main className="login-page">
       <div className="login-wrapper">
         {/* Subtle link back to the CivicTrace landing page */}
-        {onBack && (
-          <button type="button" className="login-back-link" onClick={onBack}>
-            <svg
-              viewBox="0 0 24 24"
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M19 12H5" />
-              <path d="m12 19-7-7 7-7" />
-            </svg>
-            <span>Back to Home</span>
-          </button>
-        )}
+        <Link to="/" className="login-back-link">
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M19 12H5" />
+            <path d="m12 19-7-7 7-7" />
+          </svg>
+          <span>Back to Home</span>
+        </Link>
 
         {/* Centered Login Card */}
         <section className="login-card" aria-labelledby="login-heading">
@@ -364,13 +355,9 @@ export function LoginPage({ onBack }) {
           <div className="login-footer">
             <p>
               Don&rsquo;t have an account?{' '}
-              <a
-                href="#create-account"
-                className="text-link"
-                onClick={handleCreateAccount}
-              >
+              <Link to="/register" className="text-link">
                 Create Account
-              </a>
+              </Link>
             </p>
           </div>
         </section>

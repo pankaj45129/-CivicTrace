@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { Navbar } from './components/layout/Navbar'
 import { Button } from './components/ui/Button'
 import { Container } from './components/ui/Container'
 import { LoginPage } from './pages/LoginPage'
+import { NotFoundPage } from './pages/NotFoundPage'
+import { RegisterPage } from './pages/RegisterPage'
 import { Hero } from './sections/Hero'
 
 const DEMO_MESSAGES = {
@@ -54,47 +57,23 @@ function DemoNoticeBanner({ notice, onDismiss }) {
   )
 }
 
-function getInitialView() {
-  return window.location.hash === '#login' ? 'login' : 'home'
-}
-
-function App() {
-  const [currentView, setCurrentView] = useState(getInitialView)
-  const [activeNoticeKey, setActiveNoticeKey] = useState(null)
+function ScrollToTop() {
+  const { pathname } = useLocation()
 
   useEffect(() => {
-    function handleHashChange() {
-      setCurrentView(window.location.hash === '#login' ? 'login' : 'home')
-    }
-
-    window.addEventListener('hashchange', handleHashChange)
-    return () => window.removeEventListener('hashchange', handleHashChange)
-  }, [])
-
-  function navigateTo(view) {
-    setActiveNoticeKey(null)
-    setCurrentView(view)
-
-    const nextHash = view === 'login' ? '#login' : '#home'
-    if (window.location.hash !== nextHash) {
-      window.location.hash = nextHash
-    }
     window.scrollTo({ top: 0, behavior: 'auto' })
-  }
+  }, [pathname])
+
+  return null
+}
+
+function HomePage() {
+  const [activeNoticeKey, setActiveNoticeKey] = useState(null)
 
   function handleAction(actionKey) {
-    if (actionKey === 'login') {
-      navigateTo('login')
-      return
-    }
-
     if (DEMO_MESSAGES[actionKey]) {
       setActiveNoticeKey(actionKey)
     }
-  }
-
-  if (currentView === 'login') {
-    return <LoginPage onBack={() => navigateTo('home')} />
   }
 
   return (
@@ -126,6 +105,20 @@ function App() {
         onDismiss={() => setActiveNoticeKey(null)}
       />
     </div>
+  )
+}
+
+function App() {
+  return (
+    <>
+      <ScrollToTop />
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </>
   )
 }
 

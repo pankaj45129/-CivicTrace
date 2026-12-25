@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { Container } from '../ui/Container'
 
 const NAV_LINKS = [
-  { label: 'Home', href: '#home', sectionId: 'home' },
+  { label: 'Home', to: '/', end: true },
   { label: 'Explore Issues', href: '#explore-issues', sectionId: 'explore-issues' },
   { label: 'How It Works', href: '#how-it-works', sectionId: 'how-it-works' },
 ]
 
 function BrandLogo() {
   return (
-    <a
-      href="#home"
+    <Link
+      to="/"
       className="inline-flex items-center gap-2.5 rounded-lg text-ink transition-opacity hover:opacity-90"
     >
       <span
@@ -34,7 +35,7 @@ function BrandLogo() {
       <span className="font-display text-lg font-extrabold tracking-tight">
         Civic<span className="text-brand-700">Trace</span>
       </span>
-    </a>
+    </Link>
   )
 }
 
@@ -68,6 +69,7 @@ function MenuIcon({ isOpen }) {
 
 export function Navbar({ onAction }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const navigate = useNavigate()
 
   useEffect(() => {
     if (!isMenuOpen) return
@@ -95,6 +97,10 @@ export function Navbar({ onAction }) {
 
   function handleButtonAction(action) {
     setIsMenuOpen(false)
+    if (action === 'login') {
+      navigate('/login')
+      return
+    }
     if (onAction) {
       onAction(action)
     }
@@ -107,16 +113,33 @@ export function Navbar({ onAction }) {
           <BrandLogo />
 
           <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
-            {NAV_LINKS.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                onClick={(event) => handleNavClick(event, link)}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink"
-              >
-                {link.label}
-              </a>
-            ))}
+            {NAV_LINKS.map((link) =>
+              link.to ? (
+                <NavLink
+                  key={link.to}
+                  to={link.to}
+                  end={link.end}
+                  className={({ isActive }) =>
+                    `rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                      isActive
+                        ? 'bg-brand-50 text-brand-800'
+                        : 'text-ink-secondary hover:bg-surface-muted hover:text-ink'
+                    }`
+                  }
+                >
+                  {link.label}
+                </NavLink>
+              ) : (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  onClick={(event) => handleNavClick(event, link)}
+                  className="rounded-lg px-3 py-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink"
+                >
+                  {link.label}
+                </a>
+              ),
+            )}
           </nav>
 
           <div className="hidden items-center gap-2.5 md:flex">
@@ -148,16 +171,34 @@ export function Navbar({ onAction }) {
         >
           <Container className="py-4">
             <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
-              {NAV_LINKS.map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  onClick={(event) => handleNavClick(event, link)}
-                  className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink"
-                >
-                  {link.label}
-                </a>
-              ))}
+              {NAV_LINKS.map((link) =>
+                link.to ? (
+                  <NavLink
+                    key={link.to}
+                    to={link.to}
+                    end={link.end}
+                    onClick={() => setIsMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                        isActive
+                          ? 'bg-brand-50 text-brand-800'
+                          : 'text-ink-secondary hover:bg-surface-muted hover:text-ink'
+                      }`
+                    }
+                  >
+                    {link.label}
+                  </NavLink>
+                ) : (
+                  <a
+                    key={link.href}
+                    href={link.href}
+                    onClick={(event) => handleNavClick(event, link)}
+                    className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink"
+                  >
+                    {link.label}
+                  </a>
+                ),
+              )}
             </nav>
 
             <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
