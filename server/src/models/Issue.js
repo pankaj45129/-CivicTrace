@@ -42,7 +42,11 @@ const issueSchema = new mongoose.Schema(
       minlength: [3, 'Location must be at least 3 characters.'],
       maxlength: [200, 'Location must be 200 characters or fewer.'],
     },
-    image: {
+    imageUrl: {
+      type: String,
+      default: null,
+    },
+    imagePublicId: {
       type: String,
       default: null,
     },

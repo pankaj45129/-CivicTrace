@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Navbar } from '../components/layout/Navbar'
 import { Container } from '../components/ui/Container'
+import { createIssue } from '../services/issueApi'
 
 const ISSUE_CATEGORIES = [
   'Roads & Potholes',
@@ -12,18 +13,32 @@ const ISSUE_CATEGORIES = [
   'Other',
 ]
 
-export function ReportIssuePage({ user }) {
+const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024 // 5 MB
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+
+function formatFileSize(bytes) {
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+export function ReportIssuePage({ user, isAuthChecking = false }) {
   // Controlled form state
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState('')
   const [location, setLocation] = useState('')
   const [description, setDescription] = useState('')
+  const [imageFile, setImageFile] = useState(null)
+  const [imagePreviewUrl, setImagePreviewUrl] = useState('')
+  const fileInputRef = useRef(null)
 
   // Inline validation error messages
   const [titleError, setTitleError] = useState('')
   const [categoryError, setCategoryError] = useState('')
   const [locationError, setLocationError] = useState('')
   const [descriptionError, setDescriptionError] = useState('')
+  const [imageError, setImageError] = useState('')
 
   // Submission state and feedback banner
   const [isLoading, setIsLoading] = useState(false)
@@ -33,10 +48,27 @@ export function ReportIssuePage({ user }) {
   const [needsLogin, setNeedsLogin] = useState(false)
   const [createdIssue, setCreatedIssue] = useState(null)
 
+  // Revoke previous object URL cleanly to avoid memory leaks
+  useEffect(() => {
+    return () => {
+      if (imagePreviewUrl) {
+        URL.revokeObjectURL(imagePreviewUrl)
+      }
+    }
+  }, [imagePreviewUrl])
+
   function clearNotice() {
     setNoticeTitle('')
     setNoticeMessage('')
     setNeedsLogin(false)
+  }
+
+  function clearSelectedImage() {
+    setImageFile(null)
+    setImagePreviewUrl('')
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
   }
 
   function handleTitleChange(event) {
@@ -63,6 +95,35 @@ export function ReportIssuePage({ user }) {
     if (noticeTitle) clearNotice()
   }
 
+  function handleImageChange(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    if (noticeTitle) clearNotice()
+
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      clearSelectedImage()
+      setImageError('Only JPEG, PNG, and WebP images are allowed.')
+      return
+    }
+
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      clearSelectedImage()
+      setImageError('Image must be 5 MB or smaller.')
+      return
+    }
+
+    setImageError('')
+    setImageFile(file)
+    setImagePreviewUrl(URL.createObjectURL(file))
+  }
+
+  function handleRemoveImage() {
+    clearSelectedImage()
+    setImageError('')
+    if (noticeTitle) clearNotice()
+  }
+
   async function handleSubmit(event) {
     event.preventDefault()
 
@@ -72,6 +133,7 @@ export function ReportIssuePage({ user }) {
     let nextCategoryError = ''
     let nextLocationError = ''
     let nextDescriptionError = ''
+    let nextImageError = ''
 
     const cleanTitle = title.trim()
     if (!cleanTitle) {
@@ -106,12 +168,27 @@ export function ReportIssuePage({ user }) {
       nextDescriptionError = 'Description must be 2000 characters or fewer.'
     }
 
+    if (imageFile) {
+      if (!ALLOWED_IMAGE_TYPES.has(imageFile.type)) {
+        nextImageError = 'Only JPEG, PNG, and WebP images are allowed.'
+      } else if (imageFile.size > MAX_IMAGE_SIZE_BYTES) {
+        nextImageError = 'Image must be 5 MB or smaller.'
+      }
+    }
+
     setTitleError(nextTitleError)
     setCategoryError(nextCategoryError)
     setLocationError(nextLocationError)
     setDescriptionError(nextDescriptionError)
+    setImageError(nextImageError)
 
-    if (nextTitleError || nextCategoryError || nextLocationError || nextDescriptionError) {
+    if (
+      nextTitleError ||
+      nextCategoryError ||
+      nextLocationError ||
+      nextDescriptionError ||
+      nextImageError
+    ) {
       clearNotice()
       if (nextTitleError) {
         document.getElementById('issue-title')?.focus()
@@ -119,8 +196,10 @@ export function ReportIssuePage({ user }) {
         document.getElementById('issue-category')?.focus()
       } else if (nextLocationError) {
         document.getElementById('issue-location')?.focus()
-      } else {
+      } else if (nextDescriptionError) {
         document.getElementById('issue-description')?.focus()
+      } else {
+        fileInputRef.current?.focus()
       }
       return
     }
@@ -130,44 +209,40 @@ export function ReportIssuePage({ user }) {
     setCreatedIssue(null)
 
     try {
-      const response = await fetch('/api/issues', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          title: cleanTitle,
-          category,
-          location: cleanLocation,
-          description: cleanDescription,
-        }),
-      })
-
-      let data = null
-      try {
-        data = await response.json()
-      } catch {
-        data = null
+      const formData = new FormData()
+      formData.append('title', cleanTitle)
+      formData.append('category', category)
+      formData.append('location', cleanLocation)
+      formData.append('description', cleanDescription)
+      if (imageFile) {
+        formData.append('image', imageFile)
       }
 
-      if (!response.ok) {
+      const { ok, status, data, isNetworkError, isBackendUnavailable } =
+        await createIssue(formData)
+
+      if (isNetworkError) {
+        setNoticeType('error')
+        setNoticeTitle('Connection error')
+        setNoticeMessage(
+          'Could not reach the CivicTrace server. Please make sure the backend is running and try again.',
+        )
+        return
+      }
+
+      if (!ok) {
         if (data?.errors) {
           setTitleError(data.errors.title || '')
           setCategoryError(data.errors.category || '')
           setLocationError(data.errors.location || '')
           setDescriptionError(data.errors.description || '')
+          setImageError(data.errors.image || '')
         }
 
-        const isBackendUnavailable =
-          response.status === 502 ||
-          response.status === 503 ||
-          response.status === 504
-
         setNoticeType('error')
-        setNeedsLogin(response.status === 401)
+        setNeedsLogin(status === 401)
         setNoticeTitle(
-          response.status === 401
+          status === 401
             ? 'Sign in required'
             : isBackendUnavailable
               ? 'Server unavailable'
@@ -177,7 +252,7 @@ export function ReportIssuePage({ user }) {
           data?.message ||
             (isBackendUnavailable
               ? 'Could not reach the CivicTrace backend server (make sure `npm run dev` is running inside `server/`).'
-              : `Unable to submit your issue (HTTP ${response.status}). Please try again.`),
+              : `Unable to submit your issue (HTTP ${status}). Please try again.`),
         )
         return
       }
@@ -191,17 +266,12 @@ export function ReportIssuePage({ user }) {
           : data?.message || 'Your civic issue report has been saved.',
       )
 
-      // Clear form only after backend confirms creation
+      // Clear form and selected image only after backend confirms creation
       setTitle('')
       setCategory('')
       setLocation('')
       setDescription('')
-    } catch {
-      setNoticeType('error')
-      setNoticeTitle('Connection error')
-      setNoticeMessage(
-        'Could not reach the CivicTrace server. Please make sure the backend is running and try again.',
-      )
+      clearSelectedImage()
     } finally {
       setIsLoading(false)
     }
@@ -209,7 +279,7 @@ export function ReportIssuePage({ user }) {
 
   return (
     <div className="min-h-svh bg-canvas text-ink">
-      <Navbar user={user} />
+      <Navbar user={user} isAuthChecking={isAuthChecking} />
 
       <main className="py-10 sm:py-14">
         <Container className="max-w-2xl">
@@ -257,7 +327,7 @@ export function ReportIssuePage({ user }) {
               </p>
             </div>
 
-            {!user && (
+            {!isAuthChecking && !user && (
               <div className="mb-6 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900">
                 Only signed-in citizens can submit reports. If you are not logged in yet,{' '}
                 <Link to="/login" className="font-semibold underline underline-offset-2">
@@ -279,7 +349,7 @@ export function ReportIssuePage({ user }) {
                       : 'border-brand-200 bg-brand-50 text-brand-900'
                   }`}
                 >
-                  <div className="space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <p className="font-bold">{noticeTitle}</p>
                     <p className="text-xs leading-relaxed opacity-95">
                       {noticeMessage}{' '}
@@ -293,10 +363,29 @@ export function ReportIssuePage({ user }) {
                       )}
                     </p>
                     {createdIssue && noticeType === 'success' && (
-                      <p className="pt-1 font-mono text-[11px] text-brand-800">
-                        Category: {createdIssue.category} &middot; Status:{' '}
-                        {createdIssue.status}
-                      </p>
+                      <div className="space-y-2 pt-1">
+                        <p className="font-mono text-[11px] text-brand-800">
+                          Category: {createdIssue.category} &middot; Status:{' '}
+                          {createdIssue.status}
+                        </p>
+                        {createdIssue.imageUrl && (
+                          <div className="flex items-center gap-3 pt-1">
+                            <img
+                              src={createdIssue.imageUrl}
+                              alt={createdIssue.title}
+                              className="h-14 w-14 rounded-lg border border-brand-200 object-cover"
+                            />
+                            <a
+                              href={createdIssue.imageUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-xs font-semibold text-brand-800 underline underline-offset-2"
+                            >
+                              View uploaded photo
+                            </a>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                   <button
@@ -445,15 +534,104 @@ export function ReportIssuePage({ user }) {
                 )}
               </div>
 
-              {/* Honest Image Upload Placeholder (not faked) */}
-              <div className="rounded-xl border border-dashed border-border-strong bg-surface-muted/60 px-4 py-3.5">
-                <p className="text-xs font-semibold text-ink-secondary">
-                  Photo attachment (optional &mdash; coming soon)
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                  Image upload storage will be added in a future phase. You can submit your
-                  issue report without a photo right now.
-                </p>
+              {/* Optional Image Upload */}
+              <div className="space-y-2">
+                <label
+                  htmlFor="issue-image"
+                  className="block text-sm font-semibold text-ink-secondary"
+                >
+                  Photo evidence <span className="font-normal text-ink-muted">(optional)</span>
+                </label>
+
+                <input
+                  ref={fileInputRef}
+                  id="issue-image"
+                  name="image"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={isLoading}
+                  onChange={handleImageChange}
+                  aria-invalid={Boolean(imageError)}
+                  aria-describedby={imageError ? 'issue-image-error' : undefined}
+                  className="sr-only"
+                />
+
+                {!imageFile ? (
+                  <label
+                    htmlFor="issue-image"
+                    className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-5 text-center transition-colors ${
+                      isLoading
+                        ? 'cursor-not-allowed border-border bg-surface-muted opacity-65'
+                        : imageError
+                          ? 'border-status-urgent-dot bg-status-urgent-bg/20 hover:bg-status-urgent-bg/30'
+                          : 'border-border-strong bg-[#fbfdff] hover:border-brand-600 hover:bg-brand-50/40'
+                    }`}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="22"
+                      height="22"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="text-brand-700"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                      <circle cx="8.5" cy="10.5" r="1.5" />
+                      <path d="m21 15-4.5-4.5L7 19" />
+                    </svg>
+                    <span className="mt-2 text-sm font-semibold text-ink">
+                      Click to choose a photo
+                    </span>
+                    <span className="mt-0.5 text-xs text-ink-muted">
+                      JPEG, PNG, or WebP &middot; Max 5 MB
+                    </span>
+                  </label>
+                ) : (
+                  <div className="flex flex-col gap-3 rounded-xl border border-border-strong bg-[#fbfdff] p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <img
+                        src={imagePreviewUrl}
+                        alt="Selected issue preview"
+                        className="h-16 w-16 shrink-0 rounded-lg border border-border object-cover"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-ink">
+                          {imageFile.name}
+                        </p>
+                        <p className="text-xs text-ink-muted">
+                          {formatFileSize(imageFile.size)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      <label
+                        htmlFor="issue-image"
+                        className="cursor-pointer rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink"
+                      >
+                        Change
+                      </label>
+                      <button
+                        type="button"
+                        disabled={isLoading}
+                        onClick={handleRemoveImage}
+                        className="cursor-pointer rounded-lg border border-status-urgent-dot/30 bg-status-urgent-bg/40 px-3 py-1.5 text-xs font-semibold text-status-urgent-fg transition-colors hover:bg-status-urgent-bg disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {imageError && (
+                  <p id="issue-image-error" role="alert" className="text-xs font-medium text-status-urgent-fg">
+                    {imageError}
+                  </p>
+                )}
               </div>
 
               {/* Submit Button */}

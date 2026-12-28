@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { loginUser } from '../services/authApi'
 import './LoginPage.css'
 
 // Basic regex to check email format such as name@example.com
@@ -99,36 +100,27 @@ export function LoginPage({ onLoginSuccess }) {
     clearNotice()
 
     try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
+      const { ok, status, data, isNetworkError, isBackendUnavailable } =
+        await loginUser({
           email: cleanEmail.toLowerCase(),
           password,
           rememberMe,
-        }),
-      })
+        })
 
-      let data = null
-      try {
-        data = await response.json()
-      } catch {
-        data = null
+      if (isNetworkError) {
+        setNoticeType('error')
+        setNoticeTitle('Connection error')
+        setNoticeMessage(
+          'Could not reach the CivicTrace server. Please make sure the backend is running and try again.',
+        )
+        return
       }
 
-      if (!response.ok) {
+      if (!ok) {
         if (data?.errors) {
           setEmailError(data.errors.email || '')
           setPasswordError(data.errors.password || '')
         }
-
-        const isBackendUnavailable =
-          response.status === 502 ||
-          response.status === 503 ||
-          response.status === 504
 
         setNoticeType('error')
         setNoticeTitle(isBackendUnavailable ? 'Server unavailable' : 'Login failed')
@@ -136,7 +128,7 @@ export function LoginPage({ onLoginSuccess }) {
           data?.message ||
             (isBackendUnavailable
               ? 'Could not reach the CivicTrace backend server (make sure `npm run dev` is running inside `server/`).'
-              : `Unable to sign in (HTTP ${response.status}). Please try again.`),
+              : `Unable to sign in (HTTP ${status}). Please try again.`),
         )
         return
       }
@@ -155,12 +147,6 @@ export function LoginPage({ onLoginSuccess }) {
 
       setPassword('')
       navigate('/', { replace: true })
-    } catch {
-      setNoticeType('error')
-      setNoticeTitle('Connection error')
-      setNoticeMessage(
-        'Could not reach the CivicTrace server. Please make sure the backend is running and try again.',
-      )
     } finally {
       setIsLoading(false)
     }

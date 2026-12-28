@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { registerUser } from '../services/authApi'
 import './LoginPage.css'
 
 // Basic regex to check email format such as name@example.com
@@ -135,36 +136,28 @@ export function RegisterPage() {
     clearNotice()
 
     try {
-      const response = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
+      const { ok, status, data, isNetworkError, isBackendUnavailable } =
+        await registerUser({
           name: cleanName,
           email: cleanEmail.toLowerCase(),
           password,
-        }),
-      })
+        })
 
-      let data = null
-      try {
-        data = await response.json()
-      } catch {
-        data = null
+      if (isNetworkError) {
+        setNoticeType('error')
+        setNoticeTitle('Connection error')
+        setNoticeMessage(
+          'Could not reach the CivicTrace server. Please make sure the backend is running and try again.',
+        )
+        return
       }
 
-      if (!response.ok) {
+      if (!ok) {
         if (data?.errors) {
           setFullNameError(data.errors.name || '')
           setEmailError(data.errors.email || '')
           setPasswordError(data.errors.password || '')
         }
-
-        const isBackendUnavailable =
-          response.status === 502 ||
-          response.status === 503 ||
-          response.status === 504
 
         setNoticeType('error')
         setNoticeTitle(isBackendUnavailable ? 'Server unavailable' : 'Registration failed')
@@ -172,7 +165,7 @@ export function RegisterPage() {
           data?.message ||
             (isBackendUnavailable
               ? 'Could not reach the CivicTrace backend server (make sure `npm run dev` is running inside `server/`).'
-              : `Unable to create your account (HTTP ${response.status}). Please try again.`),
+              : `Unable to create your account (HTTP ${status}). Please try again.`),
         )
         return
       }
@@ -192,12 +185,6 @@ export function RegisterPage() {
       setConfirmPassword('')
       setShowPassword(false)
       setShowConfirmPassword(false)
-    } catch {
-      setNoticeType('error')
-      setNoticeTitle('Connection error')
-      setNoticeMessage(
-        'Could not reach the CivicTrace server. Please make sure the backend is running and try again.',
-      )
     } finally {
       setIsLoading(false)
     }

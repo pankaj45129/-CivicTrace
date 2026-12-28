@@ -1,6 +1,14 @@
+import {
+  deleteImageFromCloudinary,
+  isCloudinaryConfigured,
+  uploadImageToCloudinary,
+} from '../config/cloudinary.js'
+import { detectImageTypeFromBuffer } from '../middleware/uploadMiddleware.js'
 import { ISSUE_CATEGORIES, Issue } from '../models/Issue.js'
 
 export async function createIssue(req, res) {
+  let uploadedImage = null
+
   try {
     if (!req.user?.id) {
       return res.status(401).json({
@@ -51,6 +59,14 @@ export async function createIssue(req, res) {
       errors.location = 'Location must be 200 characters or fewer.'
     }
 
+    // Validate actual image file content (magic bytes) if an image was attached
+    if (req.file) {
+      const detectedType = detectImageTypeFromBuffer(req.file.buffer)
+      if (!detectedType) {
+        errors.image = 'Uploaded file is not a valid JPEG, PNG, or WebP image.'
+      }
+    }
+
     if (Object.keys(errors).length > 0) {
       return res.status(400).json({
         message: 'Please fix the highlighted fields and try again.',
@@ -58,13 +74,39 @@ export async function createIssue(req, res) {
       })
     }
 
-    // Assign reportedBy, status, and image strictly on the backend
+    // Upload optional image to Cloudinary only after validations pass
+    if (req.file) {
+      if (!isCloudinaryConfigured()) {
+        return res.status(503).json({
+          message:
+            'Image upload is not configured on the server yet. Submit without an image or add Cloudinary credentials to server/.env.',
+          errors: {
+            image: 'Image upload service is not configured yet.',
+          },
+        })
+      }
+
+      try {
+        uploadedImage = await uploadImageToCloudinary(req.file.buffer)
+      } catch (uploadError) {
+        console.error('Cloudinary upload error:', uploadError)
+        return res.status(502).json({
+          message: 'Failed to upload the image. Please try again or submit without an image.',
+          errors: {
+            image: 'Could not upload image to storage.',
+          },
+        })
+      }
+    }
+
+    // Assign reportedBy and status strictly on the backend
     const issue = await Issue.create({
       title: cleanTitle,
       description: cleanDescription,
       category: cleanCategory,
       location: cleanLocation,
-      image: null,
+      imageUrl: uploadedImage?.url || null,
+      imagePublicId: uploadedImage?.publicId || null,
       reportedBy: req.user.id,
       status: 'OPEN',
     })
@@ -77,7 +119,8 @@ export async function createIssue(req, res) {
         description: issue.description,
         category: issue.category,
         location: issue.location,
-        image: issue.image,
+        imageUrl: issue.imageUrl,
+        imagePublicId: issue.imagePublicId,
         reportedBy: issue.reportedBy,
         status: issue.status,
         createdAt: issue.createdAt,
@@ -85,6 +128,15 @@ export async function createIssue(req, res) {
       },
     })
   } catch (error) {
+    // Clean up newly uploaded Cloudinary image if saving to MongoDB failed
+    if (uploadedImage?.publicId) {
+      try {
+        await deleteImageFromCloudinary(uploadedImage.publicId)
+      } catch (cleanupError) {
+        console.error('Cloudinary cleanup error after DB failure:', cleanupError)
+      }
+    }
+
     if (error?.name === 'ValidationError') {
       const errors = {}
       for (const [field, detail] of Object.entries(error.errors)) {

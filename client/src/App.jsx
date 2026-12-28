@@ -8,6 +8,7 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { ReportIssuePage } from './pages/ReportIssuePage'
 import { Hero } from './sections/Hero'
+import { getCurrentUser } from './services/authApi'
 
 const DEMO_MESSAGES = {
   'explore-issues': {
@@ -63,7 +64,7 @@ function ScrollToTop() {
   return null
 }
 
-function HomePage({ user, loginNotice, onDismissLoginNotice }) {
+function HomePage({ user, isAuthChecking, loginNotice, onDismissLoginNotice }) {
   const [activeNoticeKey, setActiveNoticeKey] = useState(null)
 
   function handleAction(actionKey) {
@@ -82,7 +83,7 @@ function HomePage({ user, loginNotice, onDismissLoginNotice }) {
 
   return (
     <div className="min-h-svh bg-canvas text-ink">
-      <Navbar onAction={handleAction} user={user} />
+      <Navbar onAction={handleAction} user={user} isAuthChecking={isAuthChecking} />
 
       <main>
         <Hero onAction={handleAction} />
@@ -111,7 +112,30 @@ function HomePage({ user, loginNotice, onDismissLoginNotice }) {
 
 function App() {
   const [currentUser, setCurrentUser] = useState(null)
+  const [isAuthChecking, setIsAuthChecking] = useState(true)
   const [loginNotice, setLoginNotice] = useState(null)
+
+  useEffect(() => {
+    let isMounted = true
+
+    async function restoreSession() {
+      const { ok, data } = await getCurrentUser()
+      if (!isMounted) return
+
+      if (ok && data?.user) {
+        setCurrentUser(data.user)
+      } else {
+        setCurrentUser(null)
+      }
+      setIsAuthChecking(false)
+    }
+
+    restoreSession()
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   function handleLoginSuccess(user) {
     setCurrentUser(user)
@@ -132,6 +156,7 @@ function App() {
           element={
             <HomePage
               user={currentUser}
+              isAuthChecking={isAuthChecking}
               loginNotice={loginNotice}
               onDismissLoginNotice={() => setLoginNotice(null)}
             />
@@ -139,7 +164,10 @@ function App() {
         />
         <Route path="/login" element={<LoginPage onLoginSuccess={handleLoginSuccess} />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/report" element={<ReportIssuePage user={currentUser} />} />
+        <Route
+          path="/report"
+          element={<ReportIssuePage user={currentUser} isAuthChecking={isAuthChecking} />}
+        />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </>
