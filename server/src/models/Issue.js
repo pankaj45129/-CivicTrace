@@ -11,6 +11,37 @@ export const ISSUE_CATEGORIES = [
 
 export const ISSUE_STATUSES = ['OPEN', 'IN_PROGRESS', 'RESOLVED']
 
+const geoPointSchema = new mongoose.Schema(
+  {
+    type: {
+      type: String,
+      enum: ['Point'],
+      required: true,
+    },
+    coordinates: {
+      // GeoJSON stores [longitude, latitude]
+      type: [Number],
+      required: true,
+      validate: {
+        validator(value) {
+          if (!Array.isArray(value) || value.length !== 2) return false
+          const [lng, lat] = value
+          return (
+            Number.isFinite(lng) &&
+            Number.isFinite(lat) &&
+            lng >= -180 &&
+            lng <= 180 &&
+            lat >= -90 &&
+            lat <= 90
+          )
+        },
+        message: 'Coordinates must be [longitude, latitude] within valid geographic bounds.',
+      },
+    },
+  },
+  { _id: false },
+)
+
 const issueSchema = new mongoose.Schema(
   {
     title: {
@@ -42,6 +73,10 @@ const issueSchema = new mongoose.Schema(
       minlength: [3, 'Location must be at least 3 characters.'],
       maxlength: [200, 'Location must be 200 characters or fewer.'],
     },
+    coordinates: {
+      type: geoPointSchema,
+      default: undefined,
+    },
     imageUrl: {
       type: String,
       default: null,
@@ -65,5 +100,8 @@ const issueSchema = new mongoose.Schema(
     timestamps: true,
   },
 )
+
+// Sparse 2dsphere index enables future geospatial queries while allowing issues without coordinates
+issueSchema.index({ coordinates: '2dsphere' }, { sparse: true })
 
 export const Issue = mongoose.model('Issue', issueSchema)

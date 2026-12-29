@@ -6,6 +6,72 @@ import {
 import { detectImageTypeFromBuffer } from '../middleware/uploadMiddleware.js'
 import { ISSUE_CATEGORIES, Issue } from '../models/Issue.js'
 
+function isEmptyCoordinate(value) {
+  return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
+}
+
+function parseFiniteCoordinate(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed) return null
+    const parsed = Number(trimmed)
+    return Number.isFinite(parsed) ? parsed : null
+  }
+  return null
+}
+
+function parseAndValidateCoordinates(latitudeRaw, longitudeRaw) {
+  const latEmpty = isEmptyCoordinate(latitudeRaw)
+  const lngEmpty = isEmptyCoordinate(longitudeRaw)
+
+  if (latEmpty && lngEmpty) {
+    return { geoPoint: undefined, error: null }
+  }
+
+  if (latEmpty || lngEmpty) {
+    return {
+      geoPoint: undefined,
+      error: 'Both latitude and longitude are required when selecting a map location.',
+    }
+  }
+
+  const lat = parseFiniteCoordinate(latitudeRaw)
+  const lng = parseFiniteCoordinate(longitudeRaw)
+
+  if (lat === null || lng === null) {
+    return {
+      geoPoint: undefined,
+      error: 'Latitude and longitude must be valid numbers.',
+    }
+  }
+
+  if (lat < -90 || lat > 90) {
+    return {
+      geoPoint: undefined,
+      error: 'Latitude must be between -90 and 90.',
+    }
+  }
+
+  if (lng < -180 || lng > 180) {
+    return {
+      geoPoint: undefined,
+      error: 'Longitude must be between -180 and 180.',
+    }
+  }
+
+  return {
+    geoPoint: {
+      type: 'Point',
+      // MongoDB GeoJSON requires [longitude, latitude] order
+      coordinates: [lng, lat],
+    },
+    error: null,
+  }
+}
+
 export async function createIssue(req, res) {
   let uploadedImage = null
 
@@ -17,7 +83,7 @@ export async function createIssue(req, res) {
     }
 
     const body = req.body && typeof req.body === 'object' ? req.body : {}
-    const { title, description, category, location } = body
+    const { title, description, category, location, latitude, longitude } = body
 
     const errors = {}
 
@@ -57,6 +123,12 @@ export async function createIssue(req, res) {
       errors.location = 'Location must be at least 3 characters.'
     } else if (cleanLocation.length > 200) {
       errors.location = 'Location must be 200 characters or fewer.'
+    }
+
+    // Validate optional latitude & longitude (accepts FormData strings or JSON numbers)
+    const { geoPoint, error: coordinateError } = parseAndValidateCoordinates(latitude, longitude)
+    if (coordinateError) {
+      errors.coordinates = coordinateError
     }
 
     // Validate actual image file content (magic bytes) if an image was attached
@@ -100,7 +172,7 @@ export async function createIssue(req, res) {
     }
 
     // Assign reportedBy and status strictly on the backend
-    const issue = await Issue.create({
+    const issueData = {
       title: cleanTitle,
       description: cleanDescription,
       category: cleanCategory,
@@ -109,7 +181,13 @@ export async function createIssue(req, res) {
       imagePublicId: uploadedImage?.publicId || null,
       reportedBy: req.user.id,
       status: 'OPEN',
-    })
+    }
+
+    if (geoPoint) {
+      issueData.coordinates = geoPoint
+    }
+
+    const issue = await Issue.create(issueData)
 
     return res.status(201).json({
       message: 'Issue reported successfully.',
@@ -119,6 +197,12 @@ export async function createIssue(req, res) {
         description: issue.description,
         category: issue.category,
         location: issue.location,
+        coordinates: issue.coordinates
+          ? {
+              type: issue.coordinates.type,
+              coordinates: issue.coordinates.coordinates,
+            }
+          : null,
         imageUrl: issue.imageUrl,
         imagePublicId: issue.imagePublicId,
         reportedBy: issue.reportedBy,

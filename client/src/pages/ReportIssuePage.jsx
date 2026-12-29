@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { LocationPickerMap } from '../components/LocationPickerMap'
 import { Navbar } from '../components/layout/Navbar'
 import { Container } from '../components/ui/Container'
 import { createIssue } from '../services/issueApi'
@@ -28,6 +29,7 @@ export function ReportIssuePage({ user, isAuthChecking = false }) {
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState('')
   const [location, setLocation] = useState('')
+  const [coordinates, setCoordinates] = useState(null)
   const [description, setDescription] = useState('')
   const [imageFile, setImageFile] = useState(null)
   const [imagePreviewUrl, setImagePreviewUrl] = useState('')
@@ -37,6 +39,7 @@ export function ReportIssuePage({ user, isAuthChecking = false }) {
   const [titleError, setTitleError] = useState('')
   const [categoryError, setCategoryError] = useState('')
   const [locationError, setLocationError] = useState('')
+  const [coordinatesError, setCoordinatesError] = useState('')
   const [descriptionError, setDescriptionError] = useState('')
   const [imageError, setImageError] = useState('')
 
@@ -86,6 +89,18 @@ export function ReportIssuePage({ user, isAuthChecking = false }) {
   function handleLocationChange(event) {
     setLocation(event.target.value)
     if (locationError) setLocationError('')
+    if (noticeTitle) clearNotice()
+  }
+
+  function handleSelectCoordinates(nextCoords) {
+    setCoordinates(nextCoords)
+    if (coordinatesError) setCoordinatesError('')
+    if (noticeTitle) clearNotice()
+  }
+
+  function handleClearCoordinates() {
+    setCoordinates(null)
+    if (coordinatesError) setCoordinatesError('')
     if (noticeTitle) clearNotice()
   }
 
@@ -179,6 +194,7 @@ export function ReportIssuePage({ user, isAuthChecking = false }) {
     setTitleError(nextTitleError)
     setCategoryError(nextCategoryError)
     setLocationError(nextLocationError)
+    setCoordinatesError('')
     setDescriptionError(nextDescriptionError)
     setImageError(nextImageError)
 
@@ -214,6 +230,10 @@ export function ReportIssuePage({ user, isAuthChecking = false }) {
       formData.append('category', category)
       formData.append('location', cleanLocation)
       formData.append('description', cleanDescription)
+      if (coordinates) {
+        formData.append('latitude', String(coordinates.latitude))
+        formData.append('longitude', String(coordinates.longitude))
+      }
       if (imageFile) {
         formData.append('image', imageFile)
       }
@@ -235,6 +255,7 @@ export function ReportIssuePage({ user, isAuthChecking = false }) {
           setTitleError(data.errors.title || '')
           setCategoryError(data.errors.category || '')
           setLocationError(data.errors.location || '')
+          setCoordinatesError(data.errors.coordinates || '')
           setDescriptionError(data.errors.description || '')
           setImageError(data.errors.image || '')
         }
@@ -266,10 +287,11 @@ export function ReportIssuePage({ user, isAuthChecking = false }) {
           : data?.message || 'Your civic issue report has been saved.',
       )
 
-      // Clear form and selected image only after backend confirms creation
+      // Clear form, coordinates, and selected image only after backend confirms creation
       setTitle('')
       setCategory('')
       setLocation('')
+      setCoordinates(null)
       setDescription('')
       clearSelectedImage()
     } finally {
@@ -368,6 +390,12 @@ export function ReportIssuePage({ user, isAuthChecking = false }) {
                           Category: {createdIssue.category} &middot; Status:{' '}
                           {createdIssue.status}
                         </p>
+                        {createdIssue.coordinates?.coordinates && (
+                          <p className="font-mono text-[11px] text-brand-800">
+                            Pinned: {createdIssue.coordinates.coordinates[1].toFixed(6)},{' '}
+                            {createdIssue.coordinates.coordinates[0].toFixed(6)}
+                          </p>
+                        )}
                         {createdIssue.imageUrl && (
                           <div className="flex items-center gap-3 pt-1">
                             <img
@@ -498,6 +526,15 @@ export function ReportIssuePage({ user, isAuthChecking = false }) {
                   </p>
                 )}
               </div>
+
+              {/* Interactive Map & Pin Selection */}
+              <LocationPickerMap
+                coordinates={coordinates}
+                onSelectCoordinates={handleSelectCoordinates}
+                onClearCoordinates={handleClearCoordinates}
+                disabled={isLoading}
+                error={coordinatesError}
+              />
 
               {/* Description */}
               <div className="space-y-1.5">
